@@ -12,11 +12,10 @@ class BotApp:
 
     PERSISTENCE_FILE = "sequences.json"
 
-
     def __init__(self, root):
         self.root = root
         self.root.title("AFK Player")
-        self.root.geometry("600x400")  # Width x Height in pixels
+        self.root.geometry("500x300")  # Width x Height in pixels
         self.root.configure(bg="#1e1e1e")  # Use any color: hex, name, etc.
 
 
@@ -44,24 +43,39 @@ class BotApp:
         ttk.Button(top_frame, text="Delete", command=self.delete_sequence).pack(side=tk.LEFT)
 
         # Action listbox
-        self.action_listbox = tk.Listbox(self.root, width=60, height=10)
+        self.action_listbox = tk.Listbox(self.root, width=62, height=10)
         self.action_listbox.pack(pady=5)
 
+        # Labels above inputs
+        label_frame = tk.Frame(self.root, width=62)
+        label_frame.configure(bg="#1e1e1e")
+        label_frame.pack()
+
+        tk.Label(label_frame, text="Action", fg="white", bg="#1e1e1e", width=10, anchor='w').pack(side=tk.LEFT)
+        tk.Label(label_frame, text="Value", fg="white", bg="#1e1e1e", width=12, anchor='w').pack(side=tk.LEFT)
+        tk.Label(label_frame, text="Duration", fg="white", bg="#1e1e1e", width=8, anchor='w').pack(side=tk.LEFT)
+        tk.Label(label_frame, text="Delay", fg="white", bg="#1e1e1e", width=8, anchor='w').pack(side=tk.LEFT)
+        tk.Label(label_frame, text="", bg="#1e1e1e", width=10).pack(side=tk.LEFT)  # spacer for Add button alignment
+
         # Add action
-        entry_frame = tk.Frame(self.root)
+        entry_frame = tk.Frame(self.root, width=62)
         entry_frame.configure(bg="#1e1e1e")
         entry_frame.pack(pady=5)
 
         self.action_type = ttk.Combobox(entry_frame, values=["move", "click", "type", "key"], width=10)
-        self.action_type.set("move")
+        self.action_type.set("key")
         self.action_type.pack(side=tk.LEFT)
 
-        self.action_value = tk.Entry(entry_frame, width=25)
+        self.action_value = tk.Entry(entry_frame, width=12)
         self.action_value.pack(side=tk.LEFT, padx=5)
 
-        self.delay_entry = tk.Entry(entry_frame, width=5)
+        self.duration_entry = tk.Entry(entry_frame, width=8)
+        self.duration_entry.insert(0, "0.2")
+        self.duration_entry.pack(side=tk.LEFT, padx=5)
+
+        self.delay_entry = tk.Entry(entry_frame, width=8)
         self.delay_entry.insert(0, "0.5")
-        self.delay_entry.pack(side=tk.LEFT)
+        self.delay_entry.pack(side=tk.LEFT, padx=5)
 
         ttk.Button(entry_frame, text="Add Action", command=self.add_action).pack(side=tk.LEFT, padx=5)
 
@@ -125,18 +139,19 @@ class BotApp:
         action = self.action_type.get()
         value = self.action_value.get()
         try:
+            duration = float(self.duration_entry.get())
             delay = float(self.delay_entry.get())
         except ValueError:
             messagebox.showerror("Error", "Invalid delay.")
             return
-        self.sequences[name].append((action, value, delay))
-        self.action_listbox.insert(tk.END, f"{action} | {value} | {delay}s")
+        self.sequences[name].append((action, value, duration, delay))
+        self.action_listbox.insert(tk.END, f"{action} | {value} | {duration}s | {delay}s")
         self.action_value.delete(0, tk.END)
         self.save_sequences()
 
     def run_sequence(self, actions):
         while not self.stop_flag.is_set():
-            for action, value, delay in actions:
+            for action, value, duration, delay in actions:
                 if self.stop_flag.is_set():
                     break
                 if action == 'move':
@@ -150,7 +165,9 @@ class BotApp:
                 elif action == 'type':
                     pyautogui.write(value)
                 elif action == 'key':
-                    pyautogui.press(value)
+                    keyboard.press(value)
+                    time.sleep(duration)
+                    keyboard.release(value)
                 time.sleep(delay)
         self.running_thread = None
 
@@ -187,9 +204,16 @@ class BotApp:
 
     def load_sequences(self):
         if os.path.exists(self.PERSISTENCE_FILE):
-            with open(self.PERSISTENCE_FILE, 'r') as f:
-                self.sequences = json.load(f)
-                self.sequence_menu['values'] = list(self.sequences.keys())
+            if os.path.getsize(self.PERSISTENCE_FILE) > 0:
+                with open(self.PERSISTENCE_FILE, 'r') as f:
+                    raw = json.load(f)
+                    self.sequences = {
+                        name: [tuple(action) for action in actions]
+                        for name, actions in raw.items()
+                    }
+                    self.sequence_menu['values'] = list(self.sequences.keys())
+            else:
+                self.sequences = {}
 
 
 if __name__ == "__main__":
